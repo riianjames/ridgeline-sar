@@ -1,5 +1,6 @@
 import os, uuid, json, base64, binascii, time, re
-from flask import Flask, request, jsonify, send_from_directory
+from flask import Flask, request, jsonify, send_from_directory, Response, abort
+from pathlib import Path
 import requests
 from dotenv import load_dotenv
 load_dotenv()
@@ -20,6 +21,19 @@ def error(e): return jsonify(error=str(e)),400
 def too_large(e): return jsonify(error='File exceeds upload limit.'),413
 @app.get('/')
 def home(): return send_from_directory('.', 'index.html')
+@app.get('/demo-mission')
+def hosted_demo():
+    root = Path(__file__).resolve().parent
+    parts = [root / 'demo.part1', root / 'demo.part2']
+    if not all(p.is_file() for p in parts): abort(404, description='Hosted mission parts missing.')
+    def stream():
+        for part in parts:
+            with part.open('rb') as f:
+                while True:
+                    chunk = f.read(256 * 1024)
+                    if not chunk: break
+                    yield chunk
+    return Response(stream(), mimetype='application/octet-stream', headers={'Content-Length': str(sum(p.stat().st_size for p in parts)), 'Cache-Control': 'public, max-age=3600'})
 @app.get('/api/config')
 def config(): return jsonify(live=bool(os.getenv('TWELVELABS_API_KEY')))
 @app.post('/api/upload')
